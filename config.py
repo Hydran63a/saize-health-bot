@@ -110,6 +110,7 @@ class Settings:
     # repr=False でトークンが print / ログに出ないようにする
     misskey_token: str = field(repr=False)
     enable_posting: bool
+    enable_reply: bool  # メンションへの返信を実際に行うか（false なら表示だけ）
     http_timeout: float
     log_level: str
     db_path: Path
@@ -156,6 +157,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         misskey_host=parse_host(os.getenv("MISSKEY_HOST", "")),
         misskey_token=os.getenv("MISSKEY_TOKEN", "").strip(),
         enable_posting=_get_bool("ENABLE_POSTING", False),
+        enable_reply=_get_bool("ENABLE_REPLY", False),
         http_timeout=_get_float("HTTP_TIMEOUT", 10.0),
         log_level=os.getenv("LOG_LEVEL", "INFO").strip().upper(),
         db_path=db_path,

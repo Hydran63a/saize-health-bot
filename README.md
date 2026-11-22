@@ -10,7 +10,7 @@
 - [ ] Phase 2：メニューデータ収集
 - [x] Phase 3：栄養評価機能（`python -m modules.nutrition 料理名 料理名 ...` で確認）
 - [ ] Phase 4：おすすめ生成（バランス献立・重複防止・投稿文は実装済み。`python -m modules.recommendation --slot 11:00` で投稿文を確認、`--simulate 20` で重複防止を確認、`--budget 800` で予算指定。定期投稿は税込1,000円以内が初期値）
-- [ ] Phase 5：Misskey連携（投稿は実装済み。コマンド応答は未実装）
+- [ ] Phase 5：Misskey連携（投稿は稼働中。コマンド応答は実装済み・VPSでの有効化はこれから）
 - [x] Phase 6：VPS移行（Ubuntu 24.04 の systemd タイマーで 11:00 / 15:00 に自動投稿。手順は [deploy/README.md](deploy/README.md)）
 
 ## セットアップ（Windows 11 / PowerShell）
@@ -86,6 +86,16 @@ python main.py post --slot 11:00        # ENABLE_POSTING=true のときだけ実
 ```
 
 - 公開範囲の初期値は `public`＋`localOnly`（連合なし＝ローカルタイムラインのみ）。`.env` の `POST_VISIBILITY` / `POST_LOCAL_ONLY` で変更
+
+### コマンド（Bot へのメンションで使う）
+
+`おすすめ`／`塩分`／`LDL`／`中性脂肪`／`予算 800`／`ランダム`／`検索 ドリア`／`豆知識`／`ヘルプ`
+
+```powershell
+python main.py reply --dry-run   # 最新のメンションへの返信の文を表示（返信しない）
+```
+
+返信は同じサーバーのユーザーだけ・ホーム公開（相手がフォロワー限定／指定なら同じ範囲）・連合なし。Bot には返信せず、同じ人には 10 分に 3 回まで。`ENABLE_REPLY=true` で有効。
 - 投稿に成功したときだけ重複防止の履歴に記録（失敗した献立は記録しない）
 - ログは `logs/bot.log`（トークンは出力しない）
 

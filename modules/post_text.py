@@ -106,7 +106,9 @@ def build_post_text(
     max_chars: int,
     hashtags: tuple[str, ...] = (),
     prices: PriceTable | None = None,
+    heading_text: str | None = None,
 ) -> str:
+    """投稿文を作る。heading_text を渡すと、時間帯の書き出しの代わりにそれを使う（コマンドへの返信用）。"""
     nutrition, used_estimate = nutrition_lines(rec)
     price = price_line(rec)
     disclaimer = DISCLAIMER + (ESTIMATE_NOTE if used_estimate else "")
@@ -115,7 +117,7 @@ def build_post_text(
         footer_lines.append(" ".join(hashtags))
     footer = "\n".join(footer_lines)
 
-    heading = heading_for(slot)
+    heading = heading_text or heading_for(slot)
 
     def assemble(points: list[str], tip: str | None) -> str:
         blocks = [

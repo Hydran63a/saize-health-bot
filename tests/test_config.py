@@ -9,7 +9,7 @@ import config
 def clean_env(monkeypatch):
     for name in ("MISSKEY_HOST", "MISSKEY_TOKEN", "ENABLE_POSTING", "HTTP_TIMEOUT", "LOG_LEVEL", "DB_PATH", "POST_TIMES", "TIMEZONE",
                  "NO_REPEAT_COMBO_DAYS", "NO_REPEAT_STAPLE_DAYS", "POST_MAX_CHARS", "POST_HASHTAGS",
-                 "POST_BUDGET_YEN", "NO_REPEAT_MAIN_DAYS", "POST_VISIBILITY", "POST_LOCAL_ONLY"):
+                 "POST_BUDGET_YEN", "NO_REPEAT_MAIN_DAYS", "POST_VISIBILITY", "POST_LOCAL_ONLY", "ENABLE_REPLY"):
         monkeypatch.delenv(name, raising=False)
     return monkeypatch
 
@@ -101,6 +101,7 @@ def test_misskey_post_defaults(clean_env, tmp_path):
     assert settings.no_repeat_main_days == 2
     assert settings.post_visibility == "public"
     assert settings.post_local_only is True  # 連合なし（LTLのみ）
+    assert settings.enable_reply is False  # 返信は初期状態では表示だけ
 
 
 @pytest.mark.parametrize("good", ["misskey.io", "misskey.example.com", "Misskey.Example.COM", "localhost.test:3000"])

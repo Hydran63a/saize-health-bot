@@ -90,7 +90,8 @@ class MisskeyClient:
 
     # ------------------------------------------------------------------
 
-    def _post(self, endpoint: str, payload: dict[str, Any]) -> dict[str, Any]:
+    def _post(self, endpoint: str, payload: dict[str, Any]) -> Any:
+        """API を呼んで JSON を返す（エンドポイントによって辞書のことも一覧のこともある）。"""
         try:
             response = self._client.post(endpoint, json=payload)
         except httpx.TimeoutException as exc:
@@ -132,11 +133,42 @@ class MisskeyClient:
         """自分のアカウント情報（POST /api/i）。"""
         return self._post("/i", {})
 
-    def create_note(self, text: str, *, visibility: str = "public", local_only: bool = False) -> dict[str, Any]:
-        """ノートを作る（POST /api/notes/create）。作られたノートを返す。"""
+    def get_mentions(
+        self, *, since_id: str | None = None, since_date_ms: int | None = None, limit: int = 100
+    ) -> list[dict[str, Any]]:
+        """自分宛てのノート（POST /api/notes/mentions、権限 read:account）。
+
+        since_id / since_date_ms（ミリ秒）を付けると、それより新しいものが古い順で返る。
+        どちらも付けないと新しい順。
+        """
+        payload: dict[str, Any] = {"limit": limit}
+        if since_id:
+            payload["sinceId"] = since_id
+        elif since_date_ms is not None:
+            payload["sinceDate"] = since_date_ms
+        result = self._post("/notes/mentions", payload)
+        if not isinstance(result, list):
+            raise MisskeyError("メンションの取得結果が一覧の形ではありません")
+        return result
+
+    def create_note(
+        self,
+        text: str,
+        *,
+        visibility: str = "public",
+        local_only: bool = False,
+        reply_id: str | None = None,
+        visible_user_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        """ノートを作る（POST /api/notes/create）。reply_id を渡すと、そのノートへの返信になる。"""
         if not text.strip():
             raise ValueError("投稿する文章が空です")
-        result = self._post("/notes/create", {"text": text, "visibility": visibility, "localOnly": local_only})
+        payload: dict[str, Any] = {"text": text, "visibility": visibility, "localOnly": local_only}
+        if reply_id:
+            payload["replyId"] = reply_id
+        if visible_user_ids:
+            payload["visibleUserIds"] = visible_user_ids
+        result = self._post("/notes/create", payload)
         note = result.get("createdNote")
         if not note:
             raise MisskeyError("投稿の結果に createdNote がありません")

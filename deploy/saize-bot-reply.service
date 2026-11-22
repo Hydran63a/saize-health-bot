@@ -1,0 +1,29 @@
+# Saize Health Bot：メンションのコマンドに返信して終わるサービス
+# saize-bot-reply.timer から1分ごとに起動される。
+# 設置場所：/etc/systemd/system/saize-bot-reply.service
+
+[Unit]
+Description=Saize Health Bot - reply to mention commands on Misskey
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=saizebot
+Group=saizebot
+WorkingDirectory=/opt/saize-health-bot
+ExecStart=/opt/saize-health-bot/.venv/bin/python main.py reply
+# 1回の実行は短い。長引いたら止める（次の1分でまた起動される）
+TimeoutStartSec=5min
+
+# --- 安全のための制限（投稿サービスと同じ） ---
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+ReadWritePaths=/opt/saize-health-bot/logs /opt/saize-health-bot/database

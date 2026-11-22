@@ -249,6 +249,52 @@ def test_real_data_within_1000_yen():
             assert all(prices.has_price(m) for m in rec.menu_ids)
 
 
+# ---------------------------------------------------------------------------
+# 目的別（pattern）
+# ---------------------------------------------------------------------------
+
+
+def real_recs(pattern, n=15):
+    from modules.pricing import PriceTable
+
+    data, prices = nu.NutritionData.load(), PriceTable.load()
+    with HistoryStore(":memory:") as h:
+        return data, [rc.recommend(data, h, NOW, combo_days=0, staple_days=0, rng=random.Random(s),
+                                   prices=prices, budget_yen=1000, pattern=pattern) for s in range(n)]
+
+
+def test_salt_pattern_picks_lower_salt_than_average():
+    _, salt_recs = real_recs(rc.PATTERN_SALT)
+    _, bal_recs = real_recs(rc.PATTERN_BALANCE)
+    avg = lambda recs: sum(r.evaluation.salt.values["salt_g"] for r in recs) / len(recs)  # noqa: E731
+    assert avg(salt_recs) < avg(bal_recs)
+    assert all(r.pattern == rc.PATTERN_SALT for r in salt_recs)
+
+
+def test_ldl_pattern_uses_only_evaluable_combos():
+    _, recs = real_recs(rc.PATTERN_LDL)
+    for r in recs:
+        assert "saturated_fat_energy_pct" in r.evaluation.ldl.values  # 推定値がそろう組み合わせだけ
+
+
+def test_tg_pattern_avoids_fried_food():
+    data, recs = real_recs(rc.PATTERN_TG)
+    for r in recs:
+        assert not any("揚げ物" in data.tags.get(m, []) for m in r.menu_ids)
+
+
+def test_ldl_pattern_falls_back_when_no_estimates():
+    data = make_data()  # 推定値なしのテストデータ
+    with HistoryStore(":memory:") as h:
+        rec = rc.recommend(data, h, NOW, combo_days=0, staple_days=0, rng=random.Random(0), pattern=rc.PATTERN_LDL)
+    assert any("推定値がそろう組み合わせが無い" in r for r in rec.relaxed_rules)
+
+
+def test_unknown_pattern_is_rejected():
+    with HistoryStore(":memory:") as h, pytest.raises(ValueError):
+        rc.recommend(make_data(), h, NOW, combo_days=0, staple_days=0, pattern="??")
+
+
 def test_same_seed_gives_same_result():
     data = make_data()
     with HistoryStore(":memory:") as h:

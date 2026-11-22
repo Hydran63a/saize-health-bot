@@ -38,6 +38,39 @@ def test_create_note_sends_expected_request():
     assert TOKEN not in json.dumps(seen["body"])  # 本文にはトークンを入れない
 
 
+def test_reply_note_sends_reply_params():
+    seen = {}
+
+    def handler(request):
+        seen["body"] = json.loads(request.content)
+        return httpx.Response(200, json={"createdNote": {"id": "r1"}})
+
+    with make_client(handler) as client:
+        client.create_note("返信", visibility="specified", local_only=True, reply_id="n1", visible_user_ids=["u1"])
+    assert seen["body"]["replyId"] == "n1"
+    assert seen["body"]["visibleUserIds"] == ["u1"]
+
+
+def test_get_mentions_params():
+    bodies = []
+
+    def handler(request):
+        assert request.url.path == "/api/notes/mentions"
+        bodies.append(json.loads(request.content))
+        return httpx.Response(200, json=[{"id": "n1"}])
+
+    with make_client(handler) as client:
+        assert client.get_mentions(since_id="abc") == [{"id": "n1"}]
+        client.get_mentions(since_date_ms=123, limit=5)
+        client.get_mentions()
+    assert bodies == [{"limit": 100, "sinceId": "abc"}, {"limit": 5, "sinceDate": 123}, {"limit": 100}]
+
+
+def test_get_mentions_rejects_non_list():
+    with make_client(lambda r: httpx.Response(200, json={"oops": 1})) as client, pytest.raises(mk.MisskeyError):
+        client.get_mentions()
+
+
 def test_get_me():
     def handler(request):
         assert request.url.path == "/api/i"

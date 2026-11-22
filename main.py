@@ -7,6 +7,8 @@
                                       #   ENABLE_POSTING=false のときや --dry-run では投稿せず表示だけ
     python main.py post --slot auto   # 自動実行用：今の時刻から枠を決める（systemd タイマーから呼ぶ）
                                       #   同じ日・同じ枠ですでに投稿していれば何もしない
+    python main.py reply              # メンションのコマンドに返信する（systemd タイマーから1分ごとに呼ぶ）
+                                      #   ENABLE_REPLY=false のときや --dry-run では返信せず表示だけ
 """
 
 from __future__ import annotations
@@ -223,6 +225,55 @@ def run_post(
 
 
 # ---------------------------------------------------------------------------
+# reply
+# ---------------------------------------------------------------------------
+
+
+def run_reply(settings: Settings, *, dry_run: bool, now: datetime | None = None) -> int:
+    from database.database import ReplyStore
+    from modules.commands import CommandContext, load_tips
+    from modules.misskey import AuthenticationError, MisskeyClient, MisskeyError, PermissionDeniedError
+    from modules.nutrition import NutritionData
+    from modules.pricing import PriceTable
+    from modules.reply_bot import run_replies
+
+    dry_run = dry_run or not settings.enable_reply
+    if not (settings.has_host and settings.has_token):
+        logger.error("MISSKEY_HOST と MISSKEY_TOKEN を .env に設定してください")
+        return 1
+
+    now = now or datetime.now(ZoneInfo(settings.timezone))
+    data, prices, tips = NutritionData.load(), PriceTable.load(), load_tips()
+    rng = random.Random()
+
+    def make_context() -> CommandContext:
+        return CommandContext(data=data, prices=prices, max_chars=settings.post_max_chars,
+                              default_budget_yen=settings.post_budget_yen, now=now, rng=rng, tips=tips)
+
+    # お試し運転で履歴ファイルがまだ無ければ、空のファイルを作らないようメモリ上で済ませる
+    db_path = settings.db_path if (not dry_run or settings.db_path.exists()) else ":memory:"
+    try:
+        with MisskeyClient(settings.misskey_host, settings.misskey_token, timeout=settings.http_timeout) as client, \
+                ReplyStore(db_path) as store:
+            result = run_replies(client, store, make_context, now, dry_run=dry_run)
+    except (AuthenticationError, PermissionDeniedError) as exc:
+        logger.error("トークンの問題で返信を中止しました: %s", exc)
+        return 1
+    except MisskeyError as exc:
+        logger.error("メンションの取得に失敗しました: %s", exc)
+        return 1
+
+    if dry_run:
+        for preview in result.previews:
+            print(preview + "\n")
+        reason = "--dry-run" if settings.enable_reply else "ENABLE_REPLY=false"
+        print(f"（返信していません：{reason}。記録もしていません。対象 {len(result.previews)} 件）")
+    elif result.replied or result.skipped:
+        logger.info("返信 %d 件・返信しなかった %d 件", result.replied, len(result.skipped))
+    return 0
+
+
+# ---------------------------------------------------------------------------
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -235,6 +286,8 @@ def main(argv: list[str] | None = None) -> int:
                       help="投稿枠（例 11:00）。auto なら今の時刻から決める（枠から30分以上ずれていたら投稿しない）")
     post.add_argument("--dry-run", action="store_true", help="投稿せずに表示だけする")
     post.add_argument("--seed", type=int, default=None, help="乱数の種（確認用）")
+    reply = sub.add_parser("reply", help="メンションのコマンドに返信する（1分ごとの実行用）")
+    reply.add_argument("--dry-run", action="store_true", help="返信せずに、返信の文を表示だけする")
     args = parser.parse_args(argv)
 
     settings = load_settings()
@@ -242,6 +295,8 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.command == "post":
         return run_post(settings, slot_text=args.slot, dry_run=args.dry_run, seed=args.seed)
+    if args.command == "reply":
+        return run_reply(settings, dry_run=args.dry_run)
 
     # 引数なし、または check
     ok = check_environment(settings)

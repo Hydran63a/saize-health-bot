@@ -123,3 +123,66 @@ class HistoryStore:
 
     def count(self) -> int:
         return self.conn.execute("SELECT COUNT(*) FROM recommendation_history").fetchone()[0]
+
+
+# ---------------------------------------------------------------------------
+# コマンド応答（メンションへの返信）の記録
+# ---------------------------------------------------------------------------
+
+REPLY_SCHEMA = """
+CREATE TABLE IF NOT EXISTS bot_state (
+    key    TEXT PRIMARY KEY,         -- 例 "last_mention_id"（どこまで読んだか）
+    value  TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS handled_mentions (
+    note_id     TEXT PRIMARY KEY,    -- 処理したメンションのノートID（同じメンションに2回返さないため）
+    user_id     TEXT NOT NULL,       -- メンションした人
+    handled_at  TEXT NOT NULL,       -- UTC の ISO 形式
+    result      TEXT NOT NULL        -- "replied"（返信した）／"skipped"（返信しなかった）
+);
+CREATE INDEX IF NOT EXISTS idx_handled_user_time ON handled_mentions (user_id, handled_at);
+"""
+
+
+class ReplyStore:
+    """返信の状態を保存する。定期投稿の履歴と同じファイルに、別の表として置く。"""
+
+    def __init__(self, path: str | Path) -> None:
+        if str(path) != ":memory:":
+            Path(path).parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(str(path))
+        self.conn.executescript(REPLY_SCHEMA)
+
+    def __enter__(self) -> "ReplyStore":
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.conn.close()
+
+    def get_state(self, key: str) -> str | None:
+        row = self.conn.execute("SELECT value FROM bot_state WHERE key = ?", (key,)).fetchone()
+        return None if row is None else row[0]
+
+    def set_state(self, key: str, value: str) -> None:
+        with self.conn:
+            # INSERT ... ON CONFLICT：無ければ追加、あれば上書き（「アップサート」と呼ばれる書き方）
+            self.conn.execute(
+                "INSERT INTO bot_state (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (key, value),
+            )
+
+    def is_handled(self, note_id: str) -> bool:
+        return self.conn.execute("SELECT 1 FROM handled_mentions WHERE note_id = ?", (note_id,)).fetchone() is not None
+
+    def mark_handled(self, note_id: str, user_id: str, at: datetime, result: str) -> None:
+        with self.conn:
+            self.conn.execute(
+                "INSERT OR IGNORE INTO handled_mentions (note_id, user_id, handled_at, result) VALUES (?, ?, ?, ?)",
+                (note_id, user_id, _to_utc_text(at), result),
+            )
+
+    def replies_to_user_since(self, user_id: str, since: datetime) -> int:
+        return self.conn.execute(
+            "SELECT COUNT(*) FROM handled_mentions WHERE user_id = ? AND result = 'replied' AND handled_at >= ?",
+            (user_id, _to_utc_text(since)),
+        ).fetchone()[0]

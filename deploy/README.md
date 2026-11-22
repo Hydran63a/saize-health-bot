@@ -86,6 +86,28 @@ systemctl list-timers saize-bot-post.timer              # NEXT に次の 11:00 /
 | 今すぐ1回実行する（枠の時刻外なら何もしない） | `sudo systemctl start saize-bot-post.service` |
 | 自動投稿を止める | `sudo systemctl disable --now saize-bot-post.timer` |
 
+### メンションへの返信（コマンド応答）を始める
+
+返信は 1 分ごとのタイマーで動きます。最初はお試し運転で、返信の文を確認してから有効にします。
+
+```bash
+cd /opt/saize-health-bot
+sudo -u saizebot .venv/bin/python main.py reply --dry-run   # 最新のメンション数件への返信の文を表示（返信しない）
+```
+
+問題なければ、`.env` の `ENABLE_REPLY=false` を `true` に変えてから、タイマーを登録します。
+
+```bash
+sudo cp deploy/saize-bot-reply.service deploy/saize-bot-reply.timer /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now saize-bot-reply.timer
+systemctl list-timers saize-bot-reply.timer
+```
+
+- 最初の 1 回は「これより前のメンションには返信しない」ための初期化だけを行います（過去のメンションに一斉に返信しないため）。
+- 返信のログ：`journalctl -u saize-bot-reply.service -n 50`
+- 返信を止める：`sudo systemctl disable --now saize-bot-reply.timer`
+
 ### プログラムを更新する
 
 ```bash

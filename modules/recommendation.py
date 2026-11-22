@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import itertools
+import math
 import random
 import sys
 from dataclasses import dataclass, field
@@ -29,7 +30,13 @@ from database.database import HistoryStore, make_combo_key
 from modules.nutrition import HIGH, MealEvaluation, NutritionData, evaluate_meal
 from modules.pricing import PriceTable
 
-PATTERN_BALANCE = "balance"
+PATTERN_BALANCE = "balance"  # バランス重視（定期投稿・「おすすめ」）
+PATTERN_SALT = "salt"  # 塩分（公式値）が少ないものから
+PATTERN_LDL = "ldl"  # 飽和脂肪酸（推定値）のエネルギー比が低いものから
+PATTERN_TG = "triglyceride"  # エネルギー（公式値）が控えめで、揚げ物の無いものから
+PATTERN_RANDOM = "random"  # 献立の型だけ守って自由に
+PATTERNS = (PATTERN_BALANCE, PATTERN_SALT, PATTERN_LDL, PATTERN_TG, PATTERN_RANDOM)
+TOP_SHARE = 0.2  # 目的別のおすすめは、指標の良い上位2割の中からランダムに選ぶ
 
 # サラダ枠に入れる料理：「副菜」で、野菜・豆・海藻のどれかを含むもの
 SALAD_CONTENT_TAGS = ("野菜", "豆", "海藻")
@@ -200,6 +207,35 @@ def build_reasons(data: NutritionData, combo: list[str]) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+def narrow_by_pattern(
+    pairs: list[tuple[list[str], MealEvaluation]], pattern: str, data: NutritionData
+) -> tuple[list[tuple[list[str], MealEvaluation]], list[str]]:
+    """目的別のおすすめのために、指標の良い上位2割に絞る。（絞った候補, 注意書き）を返す。"""
+    notes: list[str] = []
+    if pattern in (PATTERN_BALANCE, PATTERN_RANDOM):
+        return pairs, notes
+
+    if pattern == PATTERN_SALT:
+        def key(p): return p[1].salt.values.get("salt_g", math.inf)
+    elif pattern == PATTERN_LDL:
+        evaluable = [p for p in pairs if "saturated_fat_energy_pct" in p[1].ldl.values]
+        if not evaluable:
+            notes.append("推定値がそろう組み合わせが無いため、飽和脂肪酸での絞り込みはしていません")
+            return pairs, notes
+        pairs = evaluable
+        # 飽和脂肪酸の割合が低い順。同じなら食物繊維が多い順
+        def key(p): return (p[1].ldl.values["saturated_fat_energy_pct"], -p[1].ldl.values.get("dietary_fiber_g", 0))
+    elif pattern == PATTERN_TG:
+        no_fried = [p for p in pairs if not any("揚げ物" in data.tags.get(m, []) for m in p[0])]
+        pairs = no_fried or pairs
+        def key(p): return p[1].triglyceride.values.get("calories_kcal", math.inf)
+    else:
+        raise ValueError(f"おすすめの種類が不明です: {pattern!r}（{', '.join(PATTERNS)}）")
+
+    ranked = sorted(pairs, key=key)
+    return ranked[: max(1, math.ceil(len(ranked) * TOP_SHARE))], notes
+
+
 def recommend(
     data: NutritionData,
     history: HistoryStore,
@@ -211,12 +247,16 @@ def recommend(
     rng: random.Random | None = None,
     prices: PriceTable | None = None,
     budget_yen: int | None = None,
+    pattern: str = PATTERN_BALANCE,
 ) -> Recommendation:
     """おすすめを1つ選ぶ。
 
     prices を渡すと、価格表に載っている（＝今のグランドメニューにある）料理だけを使う。
     budget_yen を渡すと、税込合計がその金額以内の組み合わせだけから選ぶ。
+    pattern で目的（塩分・LDL・中性脂肪など）を選ぶと、その指標の良い組み合わせから選ぶ。
     """
+    if pattern not in PATTERNS:
+        raise ValueError(f"おすすめの種類が不明です: {pattern!r}（{', '.join(PATTERNS)}）")
     rng = rng or random.Random()
     if budget_yen is not None and prices is None:
         raise ValueError("予算で絞り込むには価格表（prices）が必要です")
@@ -233,15 +273,20 @@ def recommend(
     if not evaluated:
         raise ValueError("献立の型に合う組み合わせがありません（タグを確認してください）")
 
-    balanced = [(c, ev) for c, ev in evaluated if is_balanced(data, c, ev)]
     relaxed: list[str] = []
-    if not balanced:
-        balanced = evaluated
-        relaxed.append("塩分・飽和脂肪酸のふるい分けを満たす組み合わせが無いため、外しました")
+    if pattern == PATTERN_RANDOM:
+        balanced = evaluated  # ランダムは献立の型だけを守る
+    else:
+        balanced = [(c, ev) for c, ev in evaluated if is_balanced(data, c, ev)]
+        if not balanced:
+            balanced = evaluated
+            relaxed.append("塩分・飽和脂肪酸のふるい分けを満たす組み合わせが無いため、外しました")
 
     mains = set(slots.mains)
     remaining, relaxed_dup = remove_recent(balanced, history, now, combo_days, staple_days, main_days, mains)
     relaxed += relaxed_dup
+    remaining, pattern_notes = narrow_by_pattern(remaining, pattern, data)
+    relaxed += pattern_notes
     combo, ev = rng.choice(remaining)
 
     return Recommendation(
@@ -249,7 +294,7 @@ def recommend(
         names=[data.items[m]["name"] for m in combo],
         staple_id=combo[0],
         main_id=main_of(combo, mains),
-        pattern=PATTERN_BALANCE,
+        pattern=pattern,
         evaluation=ev,
         reasons=build_reasons(data, combo),
         relaxed_rules=relaxed,
