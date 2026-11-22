@@ -35,7 +35,7 @@ sudo chown -R saizebot:saizebot /opt/saize-health-bot
 ```bash
 cd /opt/saize-health-bot
 sudo -u saizebot python3 -m venv .venv
-sudo -u saizebot .venv/bin/pip install -r requirements.txt
+sudo -u saizebot .venv/bin/pip install --no-cache-dir -r requirements.txt
 ```
 
 ## 5. `.env` を置く（トークンを含むので取り扱いに注意）
@@ -81,7 +81,7 @@ systemctl list-timers saize-bot-post.timer              # NEXT に次の 11:00 /
 | やりたいこと | コマンド |
 |---|---|
 | 次の実行時刻を見る | `systemctl list-timers saize-bot-post.timer` |
-| 実行結果のログを見る | `journalctl -u saize-bot-post.service -n 50` |
+| 実行結果のログを見る | `sudo journalctl -u saize-bot-post.service -n 50` |
 | Bot のログを見る | `tail -n 50 /opt/saize-health-bot/logs/bot.log` |
 | 今すぐ1回実行する（枠の時刻外なら何もしない） | `sudo systemctl start saize-bot-post.service` |
 | 自動投稿を止める | `sudo systemctl disable --now saize-bot-post.timer` |
@@ -104,8 +104,8 @@ sudo systemctl enable --now saize-bot-reply.timer
 systemctl list-timers saize-bot-reply.timer
 ```
 
-- 最初の 1 回は「これより前のメンションには返信しない」ための初期化だけを行います（過去のメンションに一斉に返信しないため）。
-- 返信のログ：`journalctl -u saize-bot-reply.service -n 50`
+- 最初の 1 回は「これより前のメンションには返信しない」ための初期化だけを行います（過去のメンションに一斉に返信しないため）。**タイマーを有効にしてから 1〜2 分待ち、そのあとに送ったメンション**から返信されます。
+- 返信のログ：`sudo journalctl -u saize-bot-reply.service -n 50`（`sudo` が無いと Bot のログは見えません）
 - 返信を止める：`sudo systemctl disable --now saize-bot-reply.timer`
 
 ### プログラムを更新する
@@ -113,7 +113,7 @@ systemctl list-timers saize-bot-reply.timer
 ```bash
 cd /opt/saize-health-bot
 sudo -u saizebot git pull
-sudo -u saizebot .venv/bin/pip install -r requirements.txt
+sudo -u saizebot .venv/bin/pip install --no-cache-dir -r requirements.txt
 ```
 
 1回ずつ起動して終わる方式なので、更新後の再起動は不要です（次の実行から新しいプログラムが使われます）。
