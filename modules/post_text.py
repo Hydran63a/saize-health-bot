@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 from modules.nutrition import HIGH, NOT_EVALUATED, SLIGHTLY_HIGH, ENOUGH, NutritionData
+from config import ORDER_CODE_COLOR
 from modules.pricing import PriceTable
 from modules.recommendation import Recommendation
 
@@ -91,6 +92,17 @@ def source_line(data: NutritionData, used_estimate: bool, prices: PriceTable | N
     return "出典：" + "／".join(parts)
 
 
+def order_code_mfm(code: str) -> str:
+    """注文番号を太字・緑色にする MFM。例：**$[fg.color=1f8f4e 2101]**"""
+    return f"**$[fg.color={ORDER_CODE_COLOR} {code}]**"
+
+
+def menu_line(menu_id: str, name: str, prices: PriceTable | None) -> str:
+    """献立の1行。注文番号が分かれば名前の前に付ける。"""
+    code = prices.code(menu_id) if prices else None
+    return f"・{order_code_mfm(code)} {name}" if code else f"・{name}"
+
+
 def price_line(rec: Recommendation) -> str | None:
     """合計金額の行。価格が分からない料理を含むときは出さない。"""
     if rec.total_price_yen is None:
@@ -122,7 +134,7 @@ def build_post_text(
     def assemble(points: list[str], tip: str | None) -> str:
         blocks = [
             heading,
-            "\n".join(f"・{name}" for name in rec.names),
+            "\n".join(menu_line(m, name, prices) for m, name in zip(rec.menu_ids, rec.names)),
             "✅ ここがポイント\n" + "\n".join(f"・{p}" for p in points),
             "📊 1食分のめやす\n" + "\n".join(nutrition),
         ]

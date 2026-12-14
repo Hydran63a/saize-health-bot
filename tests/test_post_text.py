@@ -132,6 +132,26 @@ def test_price_line_and_menu_book_source():
     assert "メニューブック（2099-02-02確認）" in text
 
 
+def test_menu_line_with_and_without_code():
+    from modules.pricing import PriceTable
+
+    prices = PriceTable({"items": {"パスタ": {"code": "2303", "price_tax_included_yen": 320}}})
+    assert pt.menu_line("パスタ", "パスタ", prices) == "・**$[fg.color=1f8f4e 2303]** パスタ"
+    assert pt.menu_line("サラダ", "サラダ", prices) == "・サラダ"  # 番号が無い品は名前だけ
+    assert pt.menu_line("パスタ", "パスタ", None) == "・パスタ"  # 価格表を使わないとき
+
+
+def test_post_shows_order_codes():
+    from modules.pricing import PriceTable
+
+    data = make_data()
+    prices = PriceTable({"items": {"パスタ": {"code": "2303", "price_tax_included_yen": 320},
+                                   "サラダ": {"code": "1202", "price_tax_included_yen": 370}}})
+    rec = make_rec(data, ["パスタ", "サラダ"])
+    text = pt.build_post_text(rec, data, slot=(11, 0), max_chars=1000, prices=prices)
+    assert "・**$[fg.color=1f8f4e 2303]** パスタ\n・**$[fg.color=1f8f4e 1202]** サラダ" in text
+
+
 def test_no_price_line_without_total():
     text = build(make_data(), ["パスタ", "サラダ"])
     assert "💴" not in text

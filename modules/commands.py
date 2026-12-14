@@ -16,7 +16,7 @@ from typing import Any
 
 from database.database import HistoryStore
 from modules.nutrition import NutritionData
-from modules.post_text import DISCLAIMER, build_post_text
+from modules.post_text import DISCLAIMER, build_post_text, menu_line
 from modules.pricing import PriceTable
 from modules.recommendation import (
     PATTERN_BALANCE,
@@ -172,7 +172,7 @@ def reply_search(ctx: CommandContext, query: str | None) -> str:
         kcal, salt = n["calories"]["value"], n["salt"]["value"]
         price = ctx.prices.tax_included(m)
         price_text = f"{price:,}円" if price is not None else "価格未登録"
-        lines.append(f"・{item['name']}：{kcal}kcal・塩分{salt}g［公式］・{price_text}")
+        lines.append(f"{menu_line(m, item['name'], ctx.prices)}：{kcal}kcal・塩分{salt}g［公式］・{price_text}")
         est = ctx.data.usable_estimate(m)
         if est:
             sat, fib = est["nutrients"]["saturated_fat"]["value"], est["nutrients"]["dietary_fiber"]["value"]

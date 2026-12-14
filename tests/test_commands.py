@@ -91,8 +91,10 @@ def test_budget_too_low_is_explained(ctx):
 
 def test_search_shows_official_values_and_prices(ctx):
     text = cm.build_reply(cm.Command("search", "ミラノ風ドリア"), ctx)
-    assert "・ミラノ風ドリア：556kcal・塩分2.6g［公式］・320円" in text
-    assert text.count("・ミラノ風ドリア：") == 1  # 同じ名前（グランド・ランチ）は1つにまとめる
+    # 注文番号（太字・緑の MFM）＋名前＋公式値＋価格
+    assert "・**$[fg.color=1f8f4e 2101]** ミラノ風ドリア：556kcal・塩分2.6g［公式］・320円" in text
+    # 同じ名前（グランド・ランチ）は1つにまとめる。「半熟卵のミラノ風ドリア」などと区別するため番号の直後で数える
+    assert text.count("]** ミラノ風ドリア：") == 1
     assert "［推定］" in text  # ミラノ風ドリアには使える推定値がある
     assert cm.DISCLAIMER in text
 

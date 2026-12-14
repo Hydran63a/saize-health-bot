@@ -37,6 +37,11 @@ class PriceTable:
         item = self.items.get(menu_id)
         return None if item is None else item["price_tax_included_yen"]
 
+    def code(self, menu_id: str) -> str | None:
+        """注文番号（メニューブックの4桁の番号）。分からなければ None。"""
+        item = self.items.get(menu_id)
+        return None if item is None else item.get("code")
+
     def total(self, menu_ids: list[str]) -> PriceTotal:
         """税込の合計。足りない分を0円扱いすると安く見えてしまうので、1品でも不明なら None。"""
         missing = [m for m in menu_ids if not self.has_price(m)]

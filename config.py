@@ -29,6 +29,9 @@ DEFAULT_POST_VISIBILITY = "public"
 DEFAULT_POST_LOCAL_ONLY = True  # True＝連合なし（ほかのサーバーに配送しない）
 DEFAULT_POST_BUDGET_YEN = 1000  # 定期投稿の献立の上限（税込）。0 なら上限なし
 DEFAULT_POST_HASHTAGS = "#unofficial_saize_health_navi"
+# 注文番号の文字色（MFM の fg.color 用。# なし・小文字の16進）。
+# ライト（白・明るい灰色）とダーク（黒・暗い灰色）のどの背景でもコントラスト比が3以上になる緑
+ORDER_CODE_COLOR = "1f8f4e"
 
 _HASHTAG = re.compile(r"^#[0-9A-Za-z_぀-ヿ一-鿿]+$")
 
